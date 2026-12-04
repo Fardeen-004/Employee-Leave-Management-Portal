@@ -1,0 +1,20 @@
+{
+  "name": "ittechgenie-leave-portal-tests",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Unit and DOM tests for the ITTechGenie Employee Leave Management Portal",
+  "scripts": {
+    "test": "jest --runInBand"
+  },
+  "devDependencies": {
+    "jest": "^29.7.0",
+    "jest-environment-jsdom": "^29.7.0"
+  },
+  "jest": {
+    "testEnvironment": "jsdom",
+    "testMatch": [
+      "**/*.test.js"
+    ],
+    "clearMocks": true
+  }
+}
