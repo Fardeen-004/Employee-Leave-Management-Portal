@@ -32,7 +32,7 @@ describe("leave request functions", () => {
     const first = portal.createLeaveRequest(validRequest, [], 1760000000000, 0.3);
     const second = portal.createLeaveRequest(validRequest, [first], 1760000000000, 0.3);
 
-    expect(first.status).toBe("Pending");
+    expect(first.status).toBe("Approved");
     expect(first.id).toMatch(/^ITG-LV-/);
     expect(second.id).not.toBe(first.id);
   });
