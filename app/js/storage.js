@@ -103,6 +103,9 @@
         requireString(request.rejectedBy, "Rejecting manager ID");
         if (!request.rejectedAt || Number.isNaN(Date.parse(request.rejectedAt))) fail(`Invalid rejection timestamp for request ${request.requestId}.`);
       }
+      if (request.managerFeedback !== undefined && typeof request.managerFeedback !== "string") fail(`Invalid manager feedback for request ${request.requestId}.`);
+      if (request.decidedBy !== undefined) requireString(request.decidedBy, "Decision manager ID");
+      if (request.decidedAt !== undefined && Number.isNaN(Date.parse(request.decidedAt))) fail(`Invalid decision timestamp for request ${request.requestId}.`);
     });
     uniqueBy(value, request => request.requestId, "request ID");
     return value;
@@ -110,18 +113,40 @@
 
   function validateHolidays(value) {
     if (!Array.isArray(value)) fail("Restricted holidays must be a list.");
-    value.forEach(holiday => {
-      requireString(holiday.location, "Holiday location");
-      requireString(holiday.holidayName, "Holiday name");
-      requireString(holiday.holidayDate, "Holiday date");
-      if (!LOCATIONS.includes(holiday.location)) fail(`Unsupported holiday location: ${holiday.location}.`);
-      if (!isDate(holiday.holidayDate)) fail(`Invalid holiday date: ${holiday.holidayDate}.`);
-      if (Number(holiday.year) !== Number(holiday.holidayDate.slice(0, 4))) fail(`Holiday year does not match ${holiday.holidayDate}.`);
-      requireString(holiday.day, "Holiday day");
-      if (typeof holiday.description !== "string") fail("Holiday description must be text.");
+    const normalized = value.map(holiday => {
+      if (!holiday || typeof holiday !== "object" || Array.isArray(holiday)) fail("Holiday record must be an object.");
+      const legacy = !holiday.holidayName;
+      const holidayName = legacy ? holiday.name : holiday.holidayName;
+      const holidayDate = legacy ? holiday.date : holiday.holidayDate;
+      const holidayDescription = legacy ? (holiday.description || "") : holiday.holidayDescription;
+      const record = {
+        location: holiday.location,
+        year: Number(holiday.year || String(holidayDate || "").slice(0, 4)),
+        holidayName,
+        holidayDate,
+        day: holiday.day || (isDate(holidayDate) ? new Date(`${holidayDate}T00:00:00Z`).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" }) : ""),
+        holidayDescription: holidayDescription || "",
+        applicable: holiday.applicable || (legacy ? "No" : ""),
+        sourceApproval: holiday.sourceApproval || (legacy ? "Existing browser entry; HR source/approval requires review." : ""),
+        status: holiday.status || (legacy ? "Review required" : ""),
+        isSample: typeof holiday.isSample === "boolean" ? holiday.isSample : false
+      };
+      requireString(record.location, "Holiday location");
+      requireString(record.holidayName, "Holiday name");
+      requireString(record.holidayDate, "Holiday date");
+      if (!LOCATIONS.includes(record.location)) fail(`Unsupported holiday location: ${record.location}.`);
+      if (!isDate(record.holidayDate)) fail(`Invalid holiday date: ${record.holidayDate}.`);
+      if (Number(record.year) !== Number(record.holidayDate.slice(0, 4))) fail(`Holiday year does not match ${record.holidayDate}.`);
+      requireString(record.day, "Holiday day");
+      if (typeof record.holidayDescription !== "string") fail("Holiday description must be text.");
+      if (!["Yes", "No"].includes(record.applicable)) fail("Holiday applicability must be Yes or No.");
+      requireString(record.sourceApproval, "Holiday source / HR approval");
+      requireString(record.status, "Holiday status");
+      if (typeof record.isSample !== "boolean") fail("Holiday sample marker must be true or false.");
+      return record;
     });
-    uniqueBy(value, holiday => `${holiday.location}:${holiday.holidayDate}:${holiday.holidayName.trim().toLowerCase()}`, "holiday");
-    return value;
+    uniqueBy(normalized, holiday => `${holiday.location}:${holiday.holidayDate}:${holiday.holidayName.trim().toLowerCase()}`, "holiday");
+    return normalized;
   }
 
   function validateSettings(value) {
@@ -137,7 +162,7 @@
     validateEmployees(data.employees);
     validateRequests(data.requests);
     validateBalances(data.balances);
-    validateHolidays(data.holidays);
+    data.holidays = validateHolidays(data.holidays);
     validateSettings(data.settings);
     const employeeIds = new Set(data.employees.map(employee => employee.employeeId));
     data.requests.forEach(request => {
@@ -158,8 +183,11 @@
 
   function defaultEmployees() {
     return [
-      { employeeId: "EMP001", employeeName: "Sample Employee", email: "employee@example.com", department: "Engineering", designation: "Associate", location: "Chennai", role: "employee" },
-      { employeeId: "EMP002", employeeName: "Sample Employee 2", email: "employee2@example.com", department: "Operations", designation: "Analyst", location: "Bangalore", role: "employee" }
+      { employeeId: "EMP001", employeeName: "Demo Employee One", email: "employee001@example.com", department: "Engineering", designation: "Associate", location: "Chennai", role: "employee" },
+      { employeeId: "EMP002", employeeName: "Demo Employee Two", email: "employee002@example.com", department: "Operations", designation: "Analyst", location: "Bangalore", role: "employee" },
+      { employeeId: "EMP003", employeeName: "Demo Employee Three", email: "employee003@example.com", department: "Finance", designation: "Accountant", location: "Coimbatore", role: "employee" },
+      { employeeId: "EMP004", employeeName: "Demo Employee Four", email: "employee004@example.com", department: "Human Resources", designation: "Coordinator", location: "Mumbai", role: "employee" },
+      { employeeId: "EMP005", employeeName: "Demo Employee Five", email: "employee005@example.com", department: "Information Technology", designation: "Support Engineer", location: "Pune", role: "employee" }
     ];
   }
 
@@ -206,7 +234,7 @@
         holidays: validateHolidays,
         settings: validateSettings
       };
-      validators[name](value);
+      value = validators[name](value);
       target.setItem(key, JSON.stringify(value));
     }
 
@@ -258,6 +286,21 @@
           else read(name);
         } else read(name);
       });
+      const currentEmployees = read("employees");
+      const legacyDemo = currentEmployees.some(employee =>
+        employee.employeeId === "EMP001" && employee.email === "employee@example.com") &&
+        currentEmployees.some(employee => employee.employeeId === "EMP002" && employee.email === "employee2@example.com");
+      if (legacyDemo) {
+        const knownIds = new Set(currentEmployees.map(employee => employee.employeeId));
+        const additionalEmployees = defaultEmployees().filter(employee =>
+          Number(employee.employeeId.slice(-3)) >= 3 && !knownIds.has(employee.employeeId));
+        if (additionalEmployees.length) {
+          write("employees", currentEmployees.concat(additionalEmployees));
+          const currentBalances = read("balances");
+          currentBalances.push(...defaultBalances(additionalEmployees, year));
+          write("balances", currentBalances);
+        }
+      }
       return getAll();
     }
 

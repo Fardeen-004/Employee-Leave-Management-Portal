@@ -1,15 +1,15 @@
 (function (root, factory) {
-  const api = factory(root.LeavePortalStorage, root);
+  const api = factory(root.LeavePortalStorage, root.LeavePortalManager, root.LeavePortalHolidays, root);
   if (typeof module === "object" && module.exports) module.exports = api;
   if (!(typeof module === "object" && module.exports) && root && root.document && root.LeavePortalStorage) {
     const start = () => api.start(root.document);
     if (root.document.readyState === "loading") root.document.addEventListener("DOMContentLoaded", start, { once: true });
     else start();
   }
-}(typeof globalThis !== "undefined" ? globalThis : this, function (Store, root) {
+}(typeof globalThis !== "undefined" ? globalThis : this, function (Store, Manager, Holidays, root) {
   "use strict";
 
-  if (!Store) throw new Error("Load storage.js before app.js.");
+  if (!Store || !Manager || !Holidays) throw new Error("Load storage, manager, and holidays modules before leave-management.js.");
 
   const TYPES = {
     annual: "Annual Leave",
@@ -96,7 +96,7 @@
     }
 
     let editingEmployeeId = null;
-    let rejectingRequestId = null;
+    let decisionRequest = null;
 
     function currentData() {
       return storage.getAll();
@@ -193,11 +193,12 @@
       const location = $("holidayLocation", doc).value;
       const year = Number($("holidayYear", doc).value);
       const items = storage.read("holidays")
-        .filter(item => item.location === location && Number(item.year) === year)
+        .filter(item => item.location === location && Number(item.year) === year &&
+          item.applicable === "Yes" && item.status.toLowerCase() === "published")
         .sort((a, b) => a.holidayDate.localeCompare(b.holidayDate));
       $("holidayList", doc).innerHTML = items.length ? items.map(item =>
-        `<article class="holiday-item"><div><strong>${escapeHtml(item.holidayName)}</strong><span>${escapeHtml(item.description)}</span></div><div><strong>${escapeHtml(formatDate(item.holidayDate))}</strong><span>${escapeHtml(item.day)}</span></div></article>`
-      ).join("") : `<p class="empty-state">No approved holiday records for ${escapeHtml(location)} in ${year}.</p>`;
+        `<article class="holiday-item"><div><strong>${escapeHtml(item.holidayName)}${item.isSample ? ' <span class="sample-badge">SIMULATED SAMPLE</span>' : ""}</strong><span>${escapeHtml(item.holidayDescription)}</span><span>${escapeHtml(item.sourceApproval)}</span></div><div><strong>${escapeHtml(formatDate(item.holidayDate))}</strong><span>${escapeHtml(item.day)} · ${escapeHtml(item.status)}</span></div></article>`
+      ).join("") : `<p class="empty-state">No applicable published holiday records for ${escapeHtml(location)} in ${year}.</p>`;
     }
 
     function renderRequests() {
@@ -213,11 +214,11 @@
         const owner = employees.find(item => item.employeeId === request.employeeId);
         let decision = "";
         if (request.status === "Pending" && role === "manager") {
-          decision = `<div class="row-actions"><button class="small-button approve" type="button" data-action="approve" data-id="${escapeHtml(request.requestId)}">Approve</button><button class="small-button reject" type="button" data-action="reject" data-id="${escapeHtml(request.requestId)}">Reject</button></div>`;
+          decision = `<div class="row-actions"><button class="small-button approve" type="button" data-action="approve" data-id="${escapeHtml(request.requestId)}">Approve &amp; add feedback</button><button class="small-button reject" type="button" data-action="reject" data-id="${escapeHtml(request.requestId)}">Reject &amp; add feedback</button></div>`;
         } else if (request.status === "Rejected") {
-          decision = `<span class="rejection-reason">${escapeHtml(request.rejectionReason)}</span><small class="table-subtitle">Rejected by ${escapeHtml(request.rejectedBy)} · ${escapeHtml(new Date(request.rejectedAt).toLocaleString())}</small>`;
+          decision = `<span class="rejection-reason">${escapeHtml(request.managerFeedback || request.rejectionReason)}</span><small class="table-subtitle">Feedback by ${escapeHtml(request.decidedBy || request.rejectedBy)} · ${escapeHtml(new Date(request.decidedAt || request.rejectedAt).toLocaleString())}</small>`;
         } else if (request.status === "Approved") {
-          decision = `Approved${request.decidedAt ? ` · ${escapeHtml(new Date(request.decidedAt).toLocaleDateString())}` : ""}`;
+          decision = `${request.managerFeedback ? `<span class="manager-feedback">${escapeHtml(request.managerFeedback)}</span>` : "Approved"}${request.decidedAt ? `<small class="table-subtitle">Feedback by ${escapeHtml(request.decidedBy || "Manager")} · ${escapeHtml(new Date(request.decidedAt).toLocaleString())}</small>` : ""}`;
         } else if ((request.status === "Pending" || (request.status === "Approved" && storage.read("settings").allowApprovedCancellation)) &&
           (role === "employee" && request.employeeId === (employee && employee.employeeId))) {
           decision = `<button class="small-button cancel" type="button" data-action="cancel" data-id="${escapeHtml(request.requestId)}">Cancel</button>`;
@@ -230,6 +231,7 @@
       $("employeePanel", doc).hidden = role !== "manager";
       $("balancePanel", doc).hidden = role !== "manager";
       $("managerIdField", doc).hidden = role !== "manager";
+      $("managerTools", doc).hidden = role !== "manager";
       $("viewTitle", doc).textContent = role === "manager" ? "Manager overview" : "My leave overview";
       $("viewDescription", doc).textContent = role === "manager"
         ? "Review employee requests, balances, and profile information."
@@ -330,63 +332,75 @@
       balance.used = next;
     }
 
-    function approveRequest(id) {
+    function approveRequest(id, feedback) {
       const data = currentData();
       const request = data.requests.find(item => item.requestId === id);
       if (!request || request.status !== "Pending") return false;
       if (request.balanceDeducted) throw new Error(`Request ${id} already has a balance deduction.`);
+      if (!feedback || !feedback.trim()) throw new Error("Manager feedback is required for every decision.");
       const allocation = request.daysByYear || daysByYear(request.startDate, request.endDate);
       Object.entries(allocation).forEach(([year, days]) => {
         const available = getBalance(request.employeeId, request.leaveType, year).available;
         if (days > available) throw new Error(`Cannot approve: available balance for ${year} is ${available} day(s).`);
       });
       Object.entries(allocation).forEach(([year, days]) => applyBalanceChange(data.balances, request.employeeId, request.leaveType, year, days));
-      request.status = "Approved";
       request.balanceDeducted = true;
-      request.decidedAt = new Date().toISOString();
-      request.decidedBy = storage.read("settings").managerId;
+      Manager.decide(request, "Approved", feedback, storage.read("settings").managerId);
       storage.replaceAll(data);
       renderAll();
       return true;
     }
 
-    function openReject(id) {
+    function openDecision(id, status) {
       const request = storage.read("requests").find(item => item.requestId === id);
       if (!request || request.status !== "Pending") return;
-      rejectingRequestId = id;
-      $("rejectRequestLabel", doc).textContent = `${id} · ${request.employeeId}`;
-      $("rejectionReason", doc).value = "";
-      message($("rejectMessage", doc), "", false);
-      $("rejectDialog", doc).showModal();
-      $("rejectionReason", doc).focus();
+      decisionRequest = { id, status };
+      $("decisionTitle", doc).textContent = status === "Approved" ? "Approve leave request" : "Reject leave request";
+      $("decisionRequestLabel", doc).textContent = `${id} · ${request.employeeId} · ${TYPES[request.leaveType]}`;
+      $("managerFeedback", doc).value = "";
+      $("managerFeedback", doc).placeholder = status === "Approved"
+        ? "Add approval feedback or conditions for the employee"
+        : "Explain why this request is being rejected";
+      $("confirmDecision", doc).textContent = status === "Approved" ? "Confirm approval" : "Confirm rejection";
+      $("confirmDecision", doc).classList.toggle("danger", status === "Rejected");
+      message($("decisionMessage", doc), "", false);
+      $("decisionDialog", doc).showModal();
+      $("managerFeedback", doc).focus();
     }
 
-    function rejectRequest(event) {
+    function saveDecision(event) {
       event.preventDefault();
-      const rejectionReason = $("rejectionReason", doc).value.trim();
-      if (!rejectionReason) {
-        message($("rejectMessage", doc), "A rejection reason is required.", true);
-        $("rejectionReason", doc).focus();
+      const feedback = $("managerFeedback", doc).value.trim();
+      if (!feedback) {
+        message($("decisionMessage", doc), "Feedback is required before this decision can be saved.", true);
+        $("managerFeedback", doc).focus();
         return;
       }
       const data = currentData();
-      const request = data.requests.find(item => item.requestId === rejectingRequestId);
+      const request = data.requests.find(item => item.requestId === (decisionRequest && decisionRequest.id));
       if (!request || request.status !== "Pending") {
-        message($("rejectMessage", doc), "This request is no longer pending.", true);
+        message($("decisionMessage", doc), "This request is no longer pending.", true);
         return;
       }
-      request.status = "Rejected";
-      request.rejectionReason = rejectionReason;
-      request.rejectedBy = storage.read("settings").managerId;
-      request.rejectedAt = new Date().toISOString();
       try {
+        if (decisionRequest.status === "Approved") {
+          if (request.balanceDeducted) throw new Error(`Request ${request.requestId} already has a balance deduction.`);
+          const allocation = request.daysByYear || daysByYear(request.startDate, request.endDate);
+          Object.entries(allocation).forEach(([year, days]) => {
+            const available = getBalance(request.employeeId, request.leaveType, year).available;
+            if (days > available) throw new Error(`Cannot approve: available balance for ${year} is ${available} day(s).`);
+          });
+          Object.entries(allocation).forEach(([year, days]) => applyBalanceChange(data.balances, request.employeeId, request.leaveType, year, days));
+          request.balanceDeducted = true;
+        }
+        Manager.decide(request, decisionRequest.status, feedback, data.settings.managerId);
         storage.replaceAll(data);
       } catch (error) {
-        message($("rejectMessage", doc), `Rejection was not saved: ${error.message}`, true);
+        message($("decisionMessage", doc), `Decision was not saved: ${error.message}`, true);
         return;
       }
-      $("rejectDialog", doc).close();
-      rejectingRequestId = null;
+      $("decisionDialog", doc).close();
+      decisionRequest = null;
       renderAll();
     }
 
@@ -411,8 +425,8 @@
       const button = event.target.closest("button[data-action]");
       if (!button) return;
       try {
-        if (button.dataset.action === "approve") approveRequest(button.dataset.id);
-        if (button.dataset.action === "reject") openReject(button.dataset.id);
+        if (button.dataset.action === "approve") openDecision(button.dataset.id, "Approved");
+        if (button.dataset.action === "reject") openDecision(button.dataset.id, "Rejected");
         if (button.dataset.action === "cancel" && root.confirm("Cancel this leave request?")) cancelRequest(button.dataset.id);
       } catch (error) {
         message($("appMessage", doc), error.message, true);
@@ -530,6 +544,70 @@
       return backup;
     }
 
+    function exportDataCsv() {
+      const csv = Manager.managerDataCsv(currentData());
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+      const url = root.URL.createObjectURL(blob);
+      const anchor = doc.createElement("a");
+      anchor.href = url;
+      anchor.download = `leave-portal-manager-data-${new Date().toISOString().slice(0, 10)}.csv`;
+      anchor.click();
+      root.setTimeout(() => root.URL.revokeObjectURL(url), 1000);
+      message($("appMessage", doc), "Employee, balance, request, and holiday data exported as Excel-compatible CSV.", false);
+      $("appMessage", doc).hidden = false;
+      return csv;
+    }
+
+    function importHolidayCsv(file) {
+      return new Promise(resolve => {
+        const reader = new root.FileReader();
+        reader.onerror = () => {
+          message($("appMessage", doc), "Holiday CSV could not be read.", true);
+          $("appMessage", doc).hidden = false;
+          resolve(false);
+        };
+        reader.onload = () => {
+          try {
+            const imported = Holidays.parseHolidayCsv(String(reader.result));
+            const existing = storage.read("holidays");
+            const byIdentity = new Map(existing.map(item => [
+              `${item.location}:${item.holidayDate}:${item.holidayName.trim().toLowerCase()}`, item
+            ]));
+            const additions = [];
+            imported.forEach(item => {
+              const identity = `${item.location}:${item.holidayDate}:${item.holidayName.trim().toLowerCase()}`;
+              const found = byIdentity.get(identity);
+              if (found && JSON.stringify(found) !== JSON.stringify(item)) {
+                throw new Error(`Conflicting existing holiday: ${item.location}, ${item.holidayDate}, ${item.holidayName}.`);
+              }
+              if (!found) additions.push(item);
+            });
+            if (!root.confirm(`Import ${additions.length} new holiday record(s) and preserve existing calendar data?`)) {
+              resolve(false);
+              return;
+            }
+            storage.write("holidays", existing.concat(additions));
+            renderYearOptions();
+            renderAll();
+            message($("appMessage", doc), `Holiday CSV imported. ${additions.length} new record(s) added; existing records were preserved.`, false);
+            $("appMessage", doc).hidden = false;
+            resolve(true);
+          } catch (error) {
+            message($("appMessage", doc), `Holiday import failed: ${error.message}`, true);
+            $("appMessage", doc).hidden = false;
+            resolve(false);
+          }
+        };
+        try {
+          reader.readAsText(file);
+        } catch (error) {
+          message($("appMessage", doc), `Holiday CSV could not be read: ${error.message}`, true);
+          $("appMessage", doc).hidden = false;
+          resolve(false);
+        }
+      });
+    }
+
     function importBackup(file) {
       return new Promise(resolve => {
         const reader = new root.FileReader();
@@ -589,9 +667,9 @@
       $("holidayLocation", doc).addEventListener("change", renderHolidays);
       $("holidayYear", doc).addEventListener("change", renderHolidays);
       $("statusFilter", doc).addEventListener("change", renderRequests);
-      $("rejectForm", doc).addEventListener("submit", rejectRequest);
-      $("cancelReject", doc).addEventListener("click", () => $("rejectDialog", doc).close());
-      $("closeReject", doc).addEventListener("click", () => $("rejectDialog", doc).close());
+      $("decisionForm", doc).addEventListener("submit", saveDecision);
+      $("cancelDecision", doc).addEventListener("click", () => $("decisionDialog", doc).close());
+      $("closeDecision", doc).addEventListener("click", () => $("decisionDialog", doc).close());
       $("managerIdentifier", doc).addEventListener("change", setManagerId);
       $("employeeForm", doc).addEventListener("submit", saveEmployee);
       $("employeeRows", doc).addEventListener("click", event => {
@@ -606,6 +684,11 @@
         $("employeeCancelButton", doc).hidden = true;
       });
       $("backupBtn", doc).addEventListener("click", exportBackup);
+      $("exportDataCsv", doc).addEventListener("click", exportDataCsv);
+      $("holidayCsvInput", doc).addEventListener("change", event => {
+        if (event.target.files[0]) importHolidayCsv(event.target.files[0]);
+        event.target.value = "";
+      });
       $("restoreInput", doc).addEventListener("change", event => {
         if (event.target.files[0]) importBackup(event.target.files[0]);
         event.target.value = "";
@@ -620,8 +703,10 @@
       approveRequest,
       cancelRequest,
       exportBackup,
+      exportDataCsv,
+      importHolidayCsv,
       importBackup,
-      rejectRequest,
+      rejectRequest: saveDecision,
       renderAll,
       saveLeaveRequest,
       storage
@@ -648,7 +733,10 @@
       } else if (!app.storage.read("holidays").length) {
         status.textContent = "No company-approved holiday records are configured. Add the approved workbook data before using this calendar.";
       } else {
-        status.textContent = "Showing approved holiday data for the selected location and year.";
+        const calendar = app.storage.read("holidays");
+        status.textContent = calendar.every(item => item.isSample)
+          ? "SIMULATED SAMPLE DATA — These calendar rows are not actual company holidays or HR approval. Confirm the dates with HR before relying on them."
+          : "Calendar records are filtered by applicability and Published status. Verify their source/HR approval with your company.";
       }
     } catch (error) {
       const notice = $("appMessage", doc);

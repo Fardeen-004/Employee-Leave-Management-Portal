@@ -7,8 +7,10 @@
   <meta name="description" content="ITTechGenie employee leave management portal prototype">
   <title>ITTechGenie | Leave Management</title>
   <link rel="stylesheet" href="styles.css">
-  <script src="storage.js" defer></script>
-  <script src="app.js" defer></script>
+  <script src="js/storage.js" defer></script>
+  <script src="js/manager.js" defer></script>
+  <script src="js/holidays.js" defer></script>
+  <script src="js/leave-management.js" defer></script>
 </head>
 <body>
   <header class="topbar">
@@ -74,7 +76,7 @@
             <div class="field"><label for="endDate">End date</label><input id="endDate" type="date" required></div>
           </div>
           <div class="field"><label for="leaveReason">Reason</label><textarea id="leaveReason" rows="3" maxlength="1000" placeholder="Enter the reason for your leave" required></textarea></div>
-          <p class="hint">Weekends are excluded from day counts in this demo. Restricted-holiday requests must match one approved holiday date for the employee's location.</p>
+          <p class="hint">Weekends are excluded from day counts in this demo. Restricted-holiday requests must match a published calendar entry for the employee's location. Sample calendar rows are simulated, not actual HR approval.</p>
           <p class="form-message" id="formMessage" role="status" aria-live="polite"></p>
           <button class="button primary" type="submit">Submit leave request</button>
         </form>
@@ -90,6 +92,19 @@
         <div id="holidayList" class="holiday-list"></div>
       </article>
     </section>
+
+      <section class="panel manager-tools" id="managerTools" hidden>
+        <div class="panel-heading">
+          <div><p class="eyebrow">MANAGER TOOLS</p><h2>Feedback, exports &amp; holiday data</h2></div>
+        </div>
+        <p class="hint manager-clarification">Manager view is a demo view switch, not authentication. Approval and rejection both require a saved feedback note; employees can read the note and manager ID in request history.</p>
+        <div class="manager-tools-actions">
+          <button id="exportDataCsv" class="button secondary" type="button">Export manager data for Excel (CSV)</button>
+          <label class="button secondary file-button" for="holidayCsvInput">Upload holiday CSV</label>
+          <input id="holidayCsvInput" type="file" accept=".csv,text/csv" hidden>
+        </div>
+        <p class="hint">For Excel upload, save the sheet as CSV UTF-8 using the required holiday column headings. Upload merges records and never silently replaces existing entries. Full application backup remains JSON.</p>
+      </section>
 
     <section class="panel">
       <div class="panel-heading section-heading">
@@ -150,16 +165,16 @@
     </footer>
   </main>
 
-  <dialog id="rejectDialog" aria-labelledby="rejectTitle">
-    <form id="rejectForm">
+  <dialog id="decisionDialog" aria-labelledby="decisionTitle">
+    <form id="decisionForm">
       <div class="panel-heading">
-        <div><p class="eyebrow">MANAGER ACTION</p><h2 id="rejectTitle">Reject leave request</h2></div>
-        <button class="icon-button" type="button" id="closeReject" aria-label="Close">×</button>
+        <div><p class="eyebrow">MANAGER ACTION</p><h2 id="decisionTitle">Record decision</h2></div>
+        <button class="icon-button" type="button" id="closeDecision" aria-label="Close">×</button>
       </div>
-      <p class="muted" id="rejectRequestLabel"></p>
-      <div class="field"><label for="rejectionReason">Rejection reason <span class="required">*</span></label><textarea id="rejectionReason" rows="4" maxlength="1000" required placeholder="Explain why this request is being rejected"></textarea></div>
-      <p class="form-message" id="rejectMessage" role="status" aria-live="polite"></p>
-      <div class="dialog-actions"><button type="button" class="button secondary" id="cancelReject">Cancel</button><button type="submit" class="button danger">Confirm rejection</button></div>
+      <p class="muted" id="decisionRequestLabel"></p>
+      <div class="field"><label for="managerFeedback">Feedback to employee <span class="required">*</span></label><textarea id="managerFeedback" rows="4" maxlength="1000" required placeholder="Add feedback that the employee will see in request history"></textarea></div>
+      <p class="form-message" id="decisionMessage" role="status" aria-live="polite"></p>
+      <div class="dialog-actions"><button type="button" class="button secondary" id="cancelDecision">Cancel</button><button type="submit" class="button primary" id="confirmDecision">Confirm decision</button></div>
     </form>
   </dialog>
 </body>

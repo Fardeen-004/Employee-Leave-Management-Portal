@@ -166,6 +166,8 @@ tbody tr:hover { background: #fafcff; }
 .status.rejected { color: #a72c3a; background: #fff0f1; }
 .status.cancelled { color: #475569; background: #eef2f6; }
 .rejection-reason { display: block; max-width: 280px; color: #9f2636; overflow-wrap: anywhere; white-space: pre-wrap; }
+.manager-feedback { display: block; max-width: 300px; color: #147550; overflow-wrap: anywhere; white-space: pre-wrap; }
+.sample-badge { display: inline-block; padding: 3px 6px; border-radius: 999px; background: #fff3cd; color: #805b00 !important; font-size: 8px !important; font-weight: 800; letter-spacing: .3px; vertical-align: middle; }
 .row-actions { display: flex; gap: 5px; }
 .small-button { min-height: 29px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: #334155; font-size: 10px; font-weight: 700; }
 .small-button.approve { color: #147550; border-color: #b7e5d1; }
@@ -177,6 +179,11 @@ tbody tr:hover { background: #fafcff; }
 .employee-form-actions .button { min-height: 39px; }
 #employeePanel .form-message { margin: 12px 22px; }
 #employeePanel .table-wrap { margin-top: 12px; }
+.manager-tools { padding: 20px 22px; }
+.manager-tools > .panel-heading { padding: 0; }
+.manager-clarification { margin-bottom: 12px; }
+.manager-tools-actions { display: flex; align-items: center; gap: 9px; margin: 14px 0; flex-wrap: wrap; }
+.manager-tools > .hint:last-child { max-width: 850px; }
 
 footer { padding: 6px 0 24px; color: var(--muted); font-size: 11px; line-height: 1.6; }
 dialog { width: min(480px, calc(100% - 28px)); padding: 22px; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 20px 60px rgb(15 23 42 / 25%); }
@@ -203,6 +210,7 @@ dialog .muted { margin: 0 0 14px; font-size: 12px; }
   .grid .panel { padding: 17px; }
   .panel > .panel-heading { padding: 17px 17px 0; }
   .employee-form { padding: 0 17px; }
+  .manager-tools { padding: 17px; }
   .section-heading { align-items: flex-start; flex-direction: column; }
   .filter-field { width: 100%; }
 }
