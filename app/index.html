@@ -4,310 +4,163 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0f172a">
-  <meta name="description" content="ITTechGenie employee leave management portal">
-
-  <title>Leave Management | ITTechGenie</title>
-
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;600;700;800&display=swap" rel="stylesheet">
-
+  <meta name="description" content="ITTechGenie employee leave management portal prototype">
+  <title>ITTechGenie | Leave Management</title>
   <link rel="stylesheet" href="styles.css">
+  <script src="storage.js" defer></script>
   <script src="app.js" defer></script>
 </head>
-
 <body>
   <header class="topbar">
-    <a class="brand" href="#" aria-label="ITTechGenie home">
+    <div class="brand">
       <span class="brand-mark" aria-hidden="true">IT</span>
-      <span class="brand-copy">
-        <strong>ITTechGenie</strong>
-        <small>PEOPLE OPERATIONS</small>
-      </span>
-    </a>
-
-    <div class="topbar-right">
-      <span class="release-tag">
-        LEAVE PORTAL <span>v1.1</span>
-      </span>
-
-      <span id="mode-indicator" class="mode-indicator">
-        Employee view
-      </span>
-
-      <label class="view-selector">
-        <span class="sr-only">Select portal view</span>
-        <select id="role-select" class="secondary-button">
-          <option value="employee">Employee view</option>
-          <option value="manager">Manager view</option>
-        </select>
+      <span><strong>ITTechGenie</strong><small>PEOPLE OPERATIONS</small></span>
+    </div>
+    <div class="top-actions">
+      <label class="sr-only" for="roleSelect">View role</label>
+      <select id="roleSelect">
+        <option value="employee">Employee view</option>
+        <option value="manager">Manager view</option>
+      </select>
+      <label id="managerIdField" class="manager-id-field" for="managerIdentifier" hidden>
+        Manager ID
+        <input id="managerIdentifier" value="MANAGER001" maxlength="60">
       </label>
+      <button id="backupBtn" class="button secondary" type="button">Export backup</button>
+      <label class="button secondary file-button" for="restoreInput">Import backup</label>
+      <input id="restoreInput" type="file" accept="application/json,.json" hidden>
     </div>
   </header>
 
-  <main class="page-shell">
-
-    <section class="welcome-row">
+  <main class="container">
+    <p id="appMessage" class="notice" role="status" aria-live="polite" hidden></p>
+    <section class="welcome">
       <div>
-        <p class="eyebrow">PEOPLE OPERATIONS / LEAVE</p>
-        <h1 id="page-title">Leave management</h1>
-        <p class="intro" id="page-intro">
-          Plan time away and keep track of your requests.
-        </p>
+        <p class="eyebrow">WORKSPACE</p>
+        <h1 id="viewTitle">My leave overview</h1>
+        <p class="muted" id="viewDescription">Apply for leave and track your requests.</p>
       </div>
-
-      <div class="welcome-badge" aria-hidden="true">
-        <span>✦</span> A better way to take time off
+      <div class="profile-chip">
+        <span class="avatar" aria-hidden="true">SE</span>
+        <span><strong id="profileName">Sample Employee</strong><small id="profileMeta"></small></span>
       </div>
     </section>
 
-    <section class="summary-grid" aria-label="Leave request summary">
-
-      <article class="summary-card total-card">
-        <span class="summary-icon" aria-hidden="true">▤</span>
-        <div>
-          <p>Total requests</p>
-          <strong id="count-total">0</strong>
-          <small>All requests</small>
-        </div>
-      </article>
-
-      <article class="summary-card">
-        <span class="summary-icon pending-icon" aria-hidden="true">◷</span>
-        <div>
-          <p>Pending</p>
-          <strong id="count-pending">0</strong>
-          <small>Awaiting review</small>
-        </div>
-      </article>
-
-      <article class="summary-card">
-        <span class="summary-icon approved-icon" aria-hidden="true">✓</span>
-        <div>
-          <p>Approved</p>
-          <strong id="count-approved">0</strong>
-          <small>Good to go</small>
-        </div>
-      </article>
-
-      <article class="summary-card">
-        <span class="summary-icon rejected-icon" aria-hidden="true">↗</span>
-        <div>
-          <p>Rejected</p>
-          <strong id="count-rejected">0</strong>
-          <small>Not approved</small>
-        </div>
-      </article>
-
+    <section class="stats" aria-label="Leave balance and request summary">
+      <article class="stat-card"><span>Annual leave</span><strong id="annualAvailable">0</strong><small id="annualMeta">Available days</small></article>
+      <article class="stat-card"><span>Casual leave</span><strong id="casualAvailable">0</strong><small id="casualMeta">Available days</small></article>
+      <article class="stat-card"><span>Sick leave</span><strong id="sickAvailable">0</strong><small id="sickMeta">Available days</small></article>
+      <article class="stat-card"><span>Restricted holiday</span><strong id="restrictedHolidayAvailable">0</strong><small id="restrictedHolidayMeta">Available days</small></article>
+      <article class="stat-card"><span>Pending requests</span><strong id="pendingCount">0</strong><small>Awaiting decision</small></article>
     </section>
 
-    <div
-      id="feedback"
-      class="feedback"
-      role="alert"
-      aria-live="polite"
-      hidden
-    ></div>
-
-    <section class="content-grid">
-
-      <!-- Leave Request Form -->
-      <section
-        class="panel form-panel"
-        id="request-panel"
-        aria-labelledby="form-heading"
-      >
-
+    <section class="grid">
+      <article class="panel" id="applyPanel">
         <div class="panel-heading">
-          <div>
-            <p class="eyebrow">NEW REQUEST</p>
-            <h2 id="form-heading">Request time off</h2>
-          </div>
-          <span class="heading-mark" aria-hidden="true">＋</span>
+          <div><p class="eyebrow">NEW REQUEST</p><h2>Apply for leave</h2></div>
         </div>
-
-        <div
-          id="leave-balance-panel"
-          class="balance-panel"
-          aria-label="Annual leave balance"
-        >
-          <div>
-            <span class="balance-label">
-              Available leave balance
-            </span>
-            <strong id="available-leaves">24</strong>
+        <form id="leaveForm">
+          <div class="field"><label for="employeeSelect">Employee profile</label><select id="employeeSelect" required></select></div>
+          <div class="field"><label for="leaveType">Leave type</label>
+            <select id="leaveType" required>
+              <option value="annual">Annual Leave</option>
+              <option value="casual">Casual Leave</option>
+              <option value="sick">Sick Leave</option>
+              <option value="restrictedHoliday">Restricted Holiday</option>
+            </select>
           </div>
-
-          <p class="balance-meta">
-            <span id="used-leaves">0</span> of 24 days used
-          </p>
-        </div>
-
-        <form id="leave-form" novalidate>
-
-          <div class="field-grid">
-
-            <label class="field">
-              <span>Employee name <b aria-hidden="true">*</b></span>
-              <input
-                id="employee-name"
-                name="employeeName"
-                type="text"
-                autocomplete="name"
-                placeholder="e.g. Jamie Morgan"
-                required
-              >
-            </label>
-
-            <label class="field">
-              <span>Employee ID <b aria-hidden="true">*</b></span>
-              <input
-                id="employee-id"
-                name="employeeId"
-                type="text"
-                placeholder="e.g. ITG-1042"
-                required
-              >
-            </label>
-
-            <label class="field">
-              <span>Department <b aria-hidden="true">*</b></span>
-              <select id="department" name="department" required>
-                <option value="">Select department</option>
-                <option value="Development">Development</option>
-                <option value="Testing">Testing</option>
-                <option value="Training">Training</option>
-                <option value="Administration">Administration</option>
-              </select>
-            </label>
-
-            <label class="field">
-              <span>Leave type <b aria-hidden="true">*</b></span>
-              <select id="leave-type" name="leaveType" required>
-                <option value="">Select leave type</option>
-                <option value="Casual Leave">Casual Leave</option>
-                <option value="Sick Leave">Sick Leave</option>
-                <option value="Earned Leave">Earned Leave</option>
-              </select>
-            </label>
-
-            <label class="field">
-              <span>Start date <b aria-hidden="true">*</b></span>
-              <input
-                id="start-date"
-                name="startDate"
-                type="date"
-                required
-              >
-            </label>
-
-            <label class="field">
-              <span>End date <b aria-hidden="true">*</b></span>
-              <input
-                id="end-date"
-                name="endDate"
-                type="date"
-                required
-              >
-            </label>
-
+          <div class="two-col">
+            <div class="field"><label for="startDate">Start date</label><input id="startDate" type="date" required></div>
+            <div class="field"><label for="endDate">End date</label><input id="endDate" type="date" required></div>
           </div>
-
-          <label class="field reason-field">
-            <span>Reason <b aria-hidden="true">*</b></span>
-            <textarea
-              id="reason"
-              name="reason"
-              rows="3"
-              placeholder="Add a short note for your manager"
-              required
-            ></textarea>
-          </label>
-
-          <p class="form-note">
-            <span aria-hidden="true">ⓘ</span>
-            Your request will be sent to your manager for review.
-          </p>
-
-          <button
-            class="button button-primary submit-button"
-            type="submit"
-          >
-            Submit leave request
-            <span aria-hidden="true">→</span>
-          </button>
-
+          <div class="field"><label for="leaveReason">Reason</label><textarea id="leaveReason" rows="3" maxlength="1000" placeholder="Enter the reason for your leave" required></textarea></div>
+          <p class="hint">Weekends are excluded from day counts in this demo. Restricted-holiday requests must match one approved holiday date for the employee's location.</p>
+          <p class="form-message" id="formMessage" role="status" aria-live="polite"></p>
+          <button class="button primary" type="submit">Submit leave request</button>
         </form>
-      </section>
+      </article>
 
-      <!-- Leave History -->
-      <section class="panel history-panel" aria-labelledby="history-heading">
-
-        <div class="panel-heading history-heading">
-
-          <div>
-            <p class="eyebrow">YOUR TIME AWAY</p>
-            <h2 id="history-heading">Leave history</h2>
-          </div>
-
-          <div class="history-controls">
-            <label class="filter-control" for="status-filter">
-              <span class="sr-only">Filter requests by status</span>
-              <select id="status-filter">
-                <option value="All">All statuses</option>
-                <option value="Pending">Pending</option>
-                <option value="Approved">Approved</option>
-                <option value="Rejected">Rejected</option>
-              </select>
-            </label>
-          </div>
-
+      <article class="panel">
+        <div class="panel-heading"><div><p class="eyebrow">HOLIDAY CALENDAR</p><h2>Restricted holidays</h2></div></div>
+        <div class="two-col">
+          <div class="field"><label for="holidayLocation">Location</label><select id="holidayLocation"></select></div>
+          <div class="field"><label for="holidayYear">Year</label><select id="holidayYear"></select></div>
         </div>
-
-        <div class="table-wrap">
-
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">Request</th>
-                <th scope="col">Leave details</th>
-                <th scope="col">Dates</th>
-                <th scope="col">Status</th>
-                <th scope="col">
-                  <span class="sr-only">Actions</span>
-                </th>
-              </tr>
-            </thead>
-
-            <tbody id="leave-list"></tbody>
-          </table>
-
-          <div id="empty-state" class="empty-state">
-            <span aria-hidden="true">◌</span>
-            <strong>No leave requests yet</strong>
-            <p>Your requests will appear here once submitted.</p>
-          </div>
-
-        </div>
-
-        <section class="dashboard-action" aria-label="Leave history export">
-          <button
-            type="button"
-            id="export-leaves"
-            class="secondary-button"
-          >
-            Export visible leave history
-          </button>
-        </section>
-
-      </section>
+        <p id="holidayDataMessage" class="hint" role="status" aria-live="polite"></p>
+        <div id="holidayList" class="holiday-list"></div>
+      </article>
     </section>
 
-    <footer class="page-footer">
-      <span>ITTechGenie People Operations</span>
-      <span>Leave Portal · v1.1</span>
-    </footer>
+    <section class="panel">
+      <div class="panel-heading section-heading">
+        <div><p class="eyebrow">REQUEST TRACKER</p><h2 id="requestsHeading">My leave requests</h2></div>
+        <label class="field filter-field" for="statusFilter">Status
+          <select id="statusFilter" aria-label="Filter requests">
+            <option value="all">All statuses</option>
+            <option value="Pending">Pending</option>
+            <option value="Approved">Approved</option>
+            <option value="Rejected">Rejected</option>
+            <option value="Cancelled">Cancelled</option>
+          </select>
+        </label>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Request ID</th><th>Employee</th><th>Leave type</th><th>Dates</th><th>Days</th><th>Status</th><th>Decision / action</th></tr></thead>
+          <tbody id="requestRows"></tbody>
+        </table>
+      </div>
+      <p class="empty-state" id="emptyRequests" hidden>No leave requests found.</p>
+    </section>
 
+    <section class="panel" id="employeePanel" hidden>
+      <div class="panel-heading"><div><p class="eyebrow">EMPLOYEE DIRECTORY</p><h2>Employee information</h2></div></div>
+      <form id="employeeForm" class="employee-form">
+        <div class="field"><label for="employeeId">Employee ID</label><input id="employeeId" required maxlength="60"></div>
+        <div class="field"><label for="employeeName">Name</label><input id="employeeName" required maxlength="120"></div>
+        <div class="field"><label for="employeeEmail">Email</label><input id="employeeEmail" type="email" required maxlength="254"></div>
+        <div class="field"><label for="employeeDepartment">Department</label><input id="employeeDepartment" required maxlength="120"></div>
+        <div class="field"><label for="employeeDesignation">Designation</label><input id="employeeDesignation" required maxlength="120"></div>
+        <div class="field"><label for="employeeLocation">Location</label><select id="employeeLocation" required></select></div>
+        <div class="field"><label for="employeeRole">Role</label><select id="employeeRole"><option value="employee">Employee</option><option value="manager">Manager</option></select></div>
+        <div class="employee-form-actions"><button class="button primary" id="employeeSaveButton" type="submit">Add employee</button><button class="button secondary" id="employeeCancelButton" type="button" hidden>Cancel edit</button></div>
+      </form>
+      <p class="form-message" id="employeeMessage" role="status" aria-live="polite"></p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Employee ID</th><th>Name</th><th>Email</th><th>Department</th><th>Designation</th><th>Location</th><th>Role</th><th>Action</th></tr></thead>
+          <tbody id="employeeRows"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel" id="balancePanel">
+      <div class="panel-heading"><div><p class="eyebrow">LEAVE ENTITLEMENT</p><h2>Employee leave balances</h2></div></div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Employee</th><th>Location</th><th>Leave type</th><th>Entitlement</th><th>Used</th><th>Available</th></tr></thead>
+          <tbody id="balanceRows"></tbody>
+        </table>
+      </div>
+      <p class="hint">Clearly labelled demo entitlement values are used until approved company policy is supplied. Only approved requests deduct leave.</p>
+    </section>
+
+    <footer>
+      <strong>Prototype only:</strong> data is stored in this browser's Local Storage. It does not synchronize between employees, browsers, or devices and is not production-grade authentication or secure multi-user storage.
+    </footer>
   </main>
+
+  <dialog id="rejectDialog" aria-labelledby="rejectTitle">
+    <form id="rejectForm">
+      <div class="panel-heading">
+        <div><p class="eyebrow">MANAGER ACTION</p><h2 id="rejectTitle">Reject leave request</h2></div>
+        <button class="icon-button" type="button" id="closeReject" aria-label="Close">×</button>
+      </div>
+      <p class="muted" id="rejectRequestLabel"></p>
+      <div class="field"><label for="rejectionReason">Rejection reason <span class="required">*</span></label><textarea id="rejectionReason" rows="4" maxlength="1000" required placeholder="Explain why this request is being rejected"></textarea></div>
+      <p class="form-message" id="rejectMessage" role="status" aria-live="polite"></p>
+      <div class="dialog-actions"><button type="button" class="button secondary" id="cancelReject">Cancel</button><button type="submit" class="button danger">Confirm rejection</button></div>
+    </form>
+  </dialog>
 </body>
 </html>
